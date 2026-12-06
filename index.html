@@ -1,0 +1,1909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DELTA FORCE: SPACE CITY — Code-Controlled Tactical Sandbox</title>
+<style>
+  :root {
+    --bg: #0c1014;
+    --panel: #131920;
+    --panel2: #1a222b;
+    --border: #2a3642;
+    --text: #d8e2ec;
+    --muted: #7f91a4;
+    --accent: #3ddc84;
+    --warn: #ffb020;
+    --danger: #ff4d4f;
+    --cyan: #38bdf8;
+    --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+    --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: var(--font-sans);
+  }
+  #app {
+    display: flex; width: 100vw; height: 100vh;
+  }
+  /* LEFT: GAME VIEWPORT */
+  #game-pane {
+    position: relative; flex: 1 1 64%; min-width: 420px; height: 100%;
+    background: #0a0e12; overflow: hidden;
+  }
+  #game-canvas {
+    display: block; width: 100%; height: 100%; cursor: crosshair;
+  }
+  /* TOP HUD */
+  #hud-top {
+    position: absolute; top: 10px; left: 10px; right: 185px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    pointer-events: none;
+  }
+  .hud-pill {
+    background: rgba(13, 19, 25, 0.85);
+    border: 1px solid var(--border);
+    border-radius: 6px; padding: 5px 10px;
+    font-family: var(--font-mono); font-size: 12px;
+    display: flex; align-items: center; gap: 8px;
+    backdrop-filter: blur(4px);
+  }
+  .hud-pill b { color: #fff; }
+  .bar-wrap {
+    width: 90px; height: 8px; background: #1e2935; border-radius: 4px; overflow: hidden;
+  }
+  .bar-fill { height: 100%; transition: width 0.08s linear; }
+  #hp-fill { background: var(--accent); }
+  #armor-fill { background: var(--cyan); }
+  .badge-mode {
+    padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 11px;
+  }
+  .badge-code { background: rgba(61, 220, 132, 0.2); color: var(--accent); border: 1px solid var(--accent); }
+  .badge-manual { background: rgba(255, 176, 32, 0.2); color: var(--warn); border: 1px solid var(--warn); }
+
+  /* BOTTOM WEAPON HUD */
+  #hud-bottom {
+    position: absolute; bottom: 12px; left: 12px; right: 12px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    pointer-events: none; gap: 10px;
+  }
+  #weapon-bar {
+    display: flex; gap: 6px; flex-wrap: wrap; pointer-events: auto;
+  }
+  .wpn-slot {
+    background: rgba(13, 19, 25, 0.88);
+    border: 1px solid var(--border);
+    border-radius: 6px; padding: 6px 9px; min-width: 78px;
+    font-family: var(--font-mono); cursor: pointer;
+    transition: border-color 0.12s, transform 0.1s;
+    user-select: none;
+  }
+  .wpn-slot:hover { border-color: #556b82; }
+  .wpn-slot.active {
+    border-color: var(--accent);
+    background: rgba(26, 46, 38, 0.92);
+    transform: translateY(-2px);
+  }
+  .wpn-slot .wpn-key { font-size: 10px; color: var(--muted); }
+  .wpn-slot .wpn-name { font-size: 13px; font-weight: 700; color: #fff; }
+  .wpn-slot .wpn-type { font-size: 9px; color: var(--muted); text-transform: uppercase; }
+  .wpn-slot .wpn-ammo { font-size: 11px; color: var(--warn); margin-top: 2px; }
+
+  #ammo-box {
+    background: rgba(13, 19, 25, 0.88);
+    border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 14px;
+    font-family: var(--font-mono); text-align: right; min-width: 150px;
+  }
+  #ammo-big { font-size: 22px; font-weight: 700; color: #fff; }
+  #ammo-sub { font-size: 11px; color: var(--muted); }
+
+  /* OVERLAY BANNER (WIN/LOSS) */
+  #raid-banner {
+    position: absolute; inset: 0; display: none;
+    background: rgba(8, 12, 16, 0.78);
+    align-items: center; justify-content: center; flex-direction: column;
+    gap: 14px; z-index: 20; backdrop-filter: blur(4px);
+  }
+  #raid-banner.show { display: flex; }
+  #raid-title { font-size: 36px; font-weight: 800; letter-spacing: 3px; font-family: var(--font-mono); }
+  #raid-stats { font-family: var(--font-mono); font-size: 14px; color: var(--text); text-align: center; line-height: 1.7; }
+
+  /* RIGHT: CODE IDE PANEL */
+  #code-pane {
+    width: 440px; min-width: 340px; max-width: 560px; height: 100%;
+    background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column;
+  }
+  .pane-header {
+    padding: 10px 12px; background: var(--panel2);
+    border-bottom: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .header-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  }
+  .title-tag {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+    color: var(--accent); letter-spacing: 1px;
+  }
+  .btn {
+    background: #222e3a; color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 5px 9px; font-size: 12px; font-weight: 600;
+    cursor: pointer; font-family: var(--font-sans); transition: background 0.12s;
+  }
+  .btn:hover { background: #2d3c4b; }
+  .btn-primary { background: #1c6b43; border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #238352; }
+  .btn-warn { background: #5a3e12; border-color: var(--warn); color: #fff; }
+  .btn-danger { background: #641e22; border-color: var(--danger); color: #fff; }
+  select.ctrl {
+    background: #18212b; color: var(--text); border: 1px solid var(--border);
+    border-radius: 5px; padding: 4px 7px; font-size: 12px; flex: 1;
+  }
+
+  /* TABS */
+  .tabs {
+    display: flex; border-bottom: 1px solid var(--border); background: #10161c;
+  }
+  .tab {
+    flex: 1; text-align: center; padding: 7px 6px; font-size: 12px; font-weight: 600;
+    color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+  }
+  .tab.active { color: #fff; border-bottom-color: var(--accent); background: var(--panel); }
+
+  /* EDITOR & DOCS */
+  .tab-body { flex: 1; display: none; flex-direction: column; min-height: 0; }
+  .tab-body.active { display: flex; }
+
+  #editor-wrap {
+    flex: 1; display: flex; flex-direction: column; min-height: 0;
+  }
+  #code-editor {
+    flex: 1; width: 100%; resize: none; border: none; outline: none;
+    background: #0d1217; color: #dbe7f3;
+    font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5;
+    padding: 10px 12px; tab-size: 2; white-space: pre; overflow: auto;
+  }
+  #error-bar {
+    display: none; background: #3b1316; color: #ffb3b3;
+    border-top: 1px solid var(--danger); padding: 6px 10px;
+    font-family: var(--font-mono); font-size: 11.5px; max-height: 75px; overflow: auto;
+  }
+  #error-bar.show { display: block; }
+
+  /* CONSOLE */
+  #console-box {
+    height: 135px; border-top: 1px solid var(--border);
+    background: #0a0e12; display: flex; flex-direction: column;
+  }
+  #console-head {
+    padding: 4px 10px; font-size: 11px; font-family: var(--font-mono);
+    color: var(--muted); background: #121820; border-bottom: 1px solid #1e2833;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  #console-log {
+    flex: 1; overflow-y: auto; padding: 6px 10px;
+    font-family: var(--font-mono); font-size: 11.5px; line-height: 1.45;
+  }
+  .log-line { color: #a7bacd; border-bottom: 1px solid rgba(255,255,255,0.03); padding: 1px 0; }
+  .log-err { color: #ff7875; }
+  .log-ok { color: var(--accent); }
+
+  /* API DOCS */
+  #api-docs {
+    flex: 1; overflow-y: auto; padding: 12px; font-size: 12.5px; line-height: 1.55;
+  }
+  #api-docs h3 {
+    color: var(--accent); font-family: var(--font-mono); font-size: 13px;
+    margin: 12px 0 6px; border-bottom: 1px solid var(--border); padding-bottom: 3px;
+  }
+  #api-docs h3:first-child { margin-top: 0; }
+  #api-docs code {
+    background: #1c2530; color: #7dd3fc; padding: 1px 4px; border-radius: 3px;
+    font-family: var(--font-mono); font-size: 11.5px;
+  }
+  #api-docs ul { padding-left: 16px; margin-bottom: 6px; }
+  #api-docs li { margin-bottom: 4px; color: #c7d4e2; }
+
+  /* GUNS TABLE */
+  #guns-info {
+    flex: 1; overflow-y: auto; padding: 12px; font-size: 12px;
+  }
+  table.gun-table {
+    width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 11.5px;
+  }
+  table.gun-table th, table.gun-table td {
+    border: 1px solid var(--border); padding: 5px 6px; text-align: left;
+  }
+  table.gun-table th { background: var(--panel2); color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- GAME VIEWPORT -->
+  <div id="game-pane">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- TOP HUD -->
+    <div id="hud-top">
+      <div class="hud-pill">
+        <span id="mode-badge" class="badge-mode badge-code">CODE BOT</span>
+        <span>MAP: <b>SPACE CITY</b></span>
+      </div>
+      <div class="hud-pill">
+        <span>HP</span>
+        <div class="bar-wrap"><div id="hp-fill" class="bar-fill" style="width:100%"></div></div>
+        <b id="hp-txt">100</b>
+      </div>
+      <div class="hud-pill">
+        <span>ARM</span>
+        <div class="bar-wrap"><div id="armor-fill" class="bar-fill" style="width:100%"></div></div>
+        <b id="armor-txt">60</b>
+      </div>
+      <div class="hud-pill">
+        <span>LOOT: <b id="loot-txt" style="color:var(--warn)">$0</b></span>
+        <span>KILLS: <b id="kills-txt" style="color:var(--danger)">0</b></span>
+        <span>MEDS: <b id="med-txt" style="color:var(--accent)">3</b></span>
+      </div>
+      <div class="hud-pill" id="extract-pill" style="display:none; border-color: var(--accent);">
+        <span style="color:var(--accent)">EXTRACTING: <b id="extract-txt">0%</b></span>
+      </div>
+    </div>
+
+    <!-- BOTTOM WEAPON & AMMO HUD -->
+    <div id="hud-bottom">
+      <div id="weapon-bar"></div>
+      <div id="ammo-box">
+        <div id="ammo-big">30 / 30</div>
+        <div id="ammo-sub">K437 · ASSAULT RIFLE</div>
+      </div>
+    </div>
+
+    <!-- END RAID OVERLAY -->
+    <div id="raid-banner">
+      <div id="raid-title">EXTRACTED</div>
+      <div id="raid-stats"></div>
+      <button class="btn btn-primary" onclick="game.reset()">DEPLOY AGAIN (SPACE CITY)</button>
+    </div>
+  </div>
+
+  <!-- CODE CONTROL IDE -->
+  <div id="code-pane">
+    <div class="pane-header">
+      <div class="header-row">
+        <span class="title-tag">⚡ OPERATOR SCRIPT CONTROLLER</span>
+        <div style="display:flex; gap:5px;">
+          <button id="btn-mode" class="btn btn-warn" title="Toggle Code vs Manual WASD+Mouse">Mode: Code</button>
+          <button id="btn-mute" class="btn" title="Toggle SFX">SFX: ON</button>
+        </div>
+      </div>
+      <div class="header-row">
+        <select id="preset-select" class="ctrl" title="Load a preset bot script">
+          <option value="raider">Preset: Tactical Raider (All 6 Guns)</option>
+          <option value="sniper">Preset: Space City Sniper (M700 + PSG)</option>
+          <option value="rusher">Preset: CQB Rusher (UZI + MK4)</option>
+          <option value="starter">Preset: Blank Starter Template</option>
+        </select>
+        <button id="btn-run" class="btn btn-primary" title="Compile & Run (Ctrl+Enter)">▶ Run Code</button>
+      </div>
+      <div class="header-row">
+        <button id="btn-pause" class="btn">⏸ Pause</button>
+        <button id="btn-speed" class="btn">Speed: 1x</button>
+        <button id="btn-debug" class="btn">Debug Draw: ON</button>
+        <button id="btn-reset" class="btn btn-danger">↻ Restart Raid</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="editor">Bot Code</div>
+      <div class="tab" data-tab="api">API Docs</div>
+      <div class="tab" data-tab="guns">6 Weapons</div>
+    </div>
+
+    <!-- TAB 1: CODE EDITOR -->
+    <div class="tab-body active" id="tab-editor">
+      <div id="editor-wrap">
+        <textarea id="code-editor" spellcheck="false"></textarea>
+        <div id="error-bar"></div>
+      </div>
+      <div id="console-box">
+        <div id="console-head">
+          <span>BOT CONSOLE (bot.log)</span>
+          <button class="btn" style="padding:1px 6px; font-size:10px;" onclick="clearConsole()">Clear</button>
+        </div>
+        <div id="console-log"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: API DOCS -->
+    <div class="tab-body" id="tab-api">
+      <div id="api-docs">
+        <h3>Entry Point</h3>
+        <p>Write <code>function update(bot, world, dt, mem)</code>. It runs every frame (~60Hz). Store persistent state on <code>mem</code>.</p>
+
+        <h3>Movement &amp; Aiming</h3>
+        <ul>
+          <li><code>bot.move(dx, dy)</code> — Move along vector <code>(dx, dy)</code>.</li>
+          <li><code>bot.moveTo(x, y)</code> — Move toward point <code>(x, y)</code>.</li>
+          <li><code>bot.stop()</code> — Stop moving.</li>
+          <li><code>bot.sprint(true|false)</code> — Faster movement, disables shooting.</li>
+          <li><code>bot.aimAt(x, y)</code> — Aim at world coordinates.</li>
+          <li><code>bot.aimAngle(rad)</code> — Aim at angle in radians.</li>
+        </ul>
+
+        <h3>Combat &amp; Gear</h3>
+        <ul>
+          <li><code>bot.shoot()</code> — Fire active gun (auto-respects RPM &amp; ammo).</li>
+          <li><code>bot.reload()</code> — Reload active gun.</li>
+          <li><code>bot.switchWeapon(name)</code> — Equip <code>'M7'</code>, <code>'MK4'</code>, <code>'M700'</code>, <code>'K437'</code>, <code>'UZI'</code>, or <code>'PSG'</code>.</li>
+          <li><code>bot.heal()</code> — Use medkit (+45 HP, 1.5s channel).</li>
+        </ul>
+
+        <h3>Sensors &amp; Helpers</h3>
+        <ul>
+          <li><code>bot.x, bot.y, bot.angle, bot.hp, bot.armor</code></li>
+          <li><code>bot.weapon, bot.ammo, bot.magSize, bot.reloading</code></li>
+          <li><code>bot.medkits, bot.lootValue, bot.kills, bot.extractProgress</code></li>
+          <li><code>bot.nearestEnemy(onlyVisible = true)</code> — Returns enemy or <code>null</code>.</li>
+          <li><code>bot.nearestLoot()</code> — Returns nearest uncollected loot or <code>null</code>.</li>
+          <li><code>bot.hasLineOfSight(x, y)</code> — True if no wall blocks the sightline.</li>
+          <li><code>bot.raycast(angle, maxDist)</code> — Distance to wall along <code>angle</code>.</li>
+          <li><code>bot.distanceTo(x, y)</code> — Euclidean distance.</li>
+          <li><code>bot.log(msg)</code> — Print to console below.</li>
+          <li><code>bot.drawLine(x1, y1, x2, y2, color)</code> / <code>bot.drawCircle(x, y, r, color)</code></li>
+        </ul>
+
+        <h3>World Object</h3>
+        <ul>
+          <li><code>world.enemies</code> — <code>[{ id, x, y, hp, maxHp, dist, angle, visible, weapon, role }]</code></li>
+          <li><code>world.loot</code> — <code>[{ id, x, y, value, name, dist }]</code></li>
+          <li><code>world.extractZone</code> — <code>{ x, y, radius, dist }</code></li>
+          <li><code>world.pois</code> — Space City landmarks <code>[{ name, x, y }]</code></li>
+          <li><code>world.walls</code> — Wall rects <code>[{ x, y, w, h }]</code></li>
+          <li><code>world.time, world.width, world.height</code></li>
+        </ul>
+
+        <h3>Manual Controls (when Mode: Manual)</h3>
+        <p><code>WASD</code> Move · <code>Mouse</code> Aim &amp; Shoot · <code>1-6</code> Switch Gun · <code>R</code> Reload · <code>H</code> Heal · <code>Shift</code> Sprint</p>
+      </div>
+    </div>
+
+    <!-- TAB 3: WEAPONS -->
+    <div class="tab-body" id="tab-guns">
+      <div id="guns-info">
+        <p style="margin-bottom:10px; color:var(--muted);">
+          All 6 Delta Force weapons are loaded into your operator rig. Switch anytime via <code>bot.switchWeapon('M7')</code> or keys <code>1-6</code>.
+        </p>
+        <table class="gun-table" id="gun-stats-table">
+          <thead>
+            <tr><th>Gun</th><th>Class</th><th>DMG</th><th>RPM</th><th>Mag</th><th>Range</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// 1. WEAPON DEFINITIONS (EXACT 6 REQUESTED GUNS)
+// ============================================================
+const WEAPON_ORDER = ['M7', 'MK4', 'M700', 'K437', 'UZI', 'PSG'];
+
+const WEAPONS = {
+  M7: {
+    name: 'M7', label: 'Battle Rifle',
+    damage: 36, rpm: 560, magSize: 20, reloadTime: 2.0,
+    bulletSpeed: 1200, spread: 0.032, range: 760, moveMult: 0.92,
+    color: '#ffaa33', barrelLen: 24, soundFreq: 160, recoilKick: 3.5
+  },
+  MK4: {
+    name: 'MK4', label: 'Tactical SMG',
+    damage: 22, rpm: 790, magSize: 30, reloadTime: 1.55,
+    bulletSpeed: 980, spread: 0.052, range: 520, moveMult: 1.04,
+    color: '#66e0ff', barrelLen: 18, soundFreq: 280, recoilKick: 2.0
+  },
+  M700: {
+    name: 'M700', label: 'Bolt Sniper',
+    damage: 96, rpm: 54, magSize: 5, reloadTime: 2.5,
+    bulletSpeed: 1700, spread: 0.005, range: 1200, moveMult: 0.85,
+    color: '#ff5252', barrelLen: 30, soundFreq: 105, recoilKick: 7.0
+  },
+  K437: {
+    name: 'K437', label: 'Assault Rifle',
+    damage: 28, rpm: 690, magSize: 30, reloadTime: 1.85,
+    bulletSpeed: 1100, spread: 0.038, range: 660, moveMult: 0.96,
+    color: '#ffdf66', barrelLen: 22, soundFreq: 210, recoilKick: 2.6
+  },
+  UZI: {
+    name: 'UZI', label: 'Rapid SMG',
+    damage: 17, rpm: 1060, magSize: 32, reloadTime: 1.45,
+    bulletSpeed: 880, spread: 0.092, range: 400, moveMult: 1.10,
+    color: '#a3ff5c', barrelLen: 15, soundFreq: 340, recoilKick: 1.6
+  },
+  PSG: {
+    name: 'PSG', label: 'Semi DMR',
+    damage: 62, rpm: 195, magSize: 10, reloadTime: 2.2,
+    bulletSpeed: 1480, spread: 0.013, range: 980, moveMult: 0.89,
+    color: '#ff85d0', barrelLen: 27, soundFreq: 135, recoilKick: 4.8
+  }
+};
+
+// ============================================================
+// 2. SPACE CITY MAP LAYOUT (2400 x 1800)
+// ============================================================
+const MAP_W = 2400;
+const MAP_H = 1800;
+
+const SPACE_CITY = {
+  zones: [
+    { name: 'ROCKET LAUNCHPAD', x: 860, y: 120, w: 680, h: 520, color: '#1b222a', accent: '#334252' },
+    { name: 'ASSEMBLY HALL', x: 140, y: 420, w: 540, h: 520, color: '#1a2026', accent: '#2c3742' },
+    { name: 'CONTROL TOWER', x: 960, y: 780, w: 460, h: 360, color: '#1e252e', accent: '#364657' },
+    { name: 'FUEL DEPOT', x: 180, y: 1120, w: 560, h: 480, color: '#1a1f24', accent: '#2f3a44' },
+    { name: 'TESTING RANGE', x: 920, y: 1320, w: 640, h: 360, color: '#1c221f', accent: '#2d3b34' },
+    { name: 'EAST BRIDGE', x: 1540, y: 680, w: 320, h: 480, color: '#1d242b', accent: '#354352' },
+    { name: 'HELIPAD EXTRACTION', x: 1920, y: 1200, w: 380, h: 440, color: '#162620', accent: '#265c43' }
+  ],
+  pois: [
+    { name: 'Rocket Launchpad', x: 1200, y: 380 },
+    { name: 'Assembly Hall', x: 410, y: 680 },
+    { name: 'Control Tower', x: 1190, y: 960 },
+    { name: 'Fuel Depot', x: 460, y: 1360 },
+    { name: 'Testing Range', x: 1240, y: 1500 },
+    { name: 'East Bridge', x: 1700, y: 920 },
+    { name: 'Helipad Extract', x: 2110, y: 1420 }
+  ],
+  extractZone: { x: 2110, y: 1420, radius: 95 },
+  playerSpawn: { x: 160, y: 200 },
+  walls: [
+    // Outer map border
+    { x: 0, y: 0, w: MAP_W, h: 30 },
+    { x: 0, y: MAP_H - 30, w: MAP_W, h: 30 },
+    { x: 0, y: 0, w: 30, h: MAP_H },
+    { x: MAP_W - 30, y: 0, w: 30, h: MAP_H },
+
+    // ROCKET LAUNCHPAD (Central Rocket Base + 4 Blast Deflectors)
+    { x: 1145, y: 325, w: 110, h: 110, kind: 'rocket' },
+    { x: 940, y: 210, w: 120, h: 28 },
+    { x: 1340, y: 210, w: 120, h: 28 },
+    { x: 940, y: 520, w: 120, h: 28 },
+    { x: 1340, y: 520, w: 120, h: 28 },
+    { x: 880, y: 330, w: 28, h: 100 },
+    { x: 1492, y: 330, w: 28, h: 100 },
+
+    // ASSEMBLY HALL (Buildings with wide doorways + interior cover)
+    { x: 140, y: 420, w: 210, h: 26 },
+    { x: 470, y: 420, w: 210, h: 26 },
+    { x: 140, y: 914, w: 210, h: 26 },
+    { x: 470, y: 914, w: 210, h: 26 },
+    { x: 140, y: 420, w: 26, h: 190 },
+    { x: 140, y: 730, w: 26, h: 210 },
+    { x: 654, y: 420, w: 26, h: 190 },
+    { x: 654, y: 730, w: 26, h: 210 },
+    // Interior machinery crates
+    { x: 290, y: 560, w: 90, h: 45 },
+    { x: 460, y: 730, w: 90, h: 45 },
+
+    // CONTROL TOWER (Central tactical hub)
+    { x: 960, y: 780, w: 160, h: 24 },
+    { x: 1260, y: 780, w: 160, h: 24 },
+    { x: 960, y: 1116, w: 160, h: 24 },
+    { x: 1260, y: 1116, w: 160, h: 24 },
+    { x: 960, y: 780, w: 24, h: 120 },
+    { x: 960, y: 1020, w: 24, h: 120 },
+    { x: 1396, y: 780, w: 24, h: 120 },
+    { x: 1396, y: 1020, w: 24, h: 120 },
+    // Center console pillar
+    { x: 1145, y: 925, w: 90, h: 70 },
+
+    // FUEL DEPOT (Tanks & Containers)
+    { x: 250, y: 1200, w: 85, h: 85, kind: 'tank' },
+    { x: 450, y: 1200, w: 85, h: 85, kind: 'tank' },
+    { x: 250, y: 1420, w: 85, h: 85, kind: 'tank' },
+    { x: 560, y: 1390, w: 130, h: 45 },
+
+    // TESTING RANGE (Tactical sandbag lanes)
+    { x: 960, y: 1380, w: 140, h: 22 },
+    { x: 1220, y: 1380, w: 140, h: 22 },
+    { x: 1080, y: 1540, w: 170, h: 22 },
+    { x: 1440, y: 1490, w: 24, h: 130 },
+
+    // EAST BRIDGE CHOKEPOINT
+    { x: 1580, y: 640, w: 240, h: 28 },
+    { x: 1580, y: 1160, w: 240, h: 28 },
+    { x: 1685, y: 840, w: 40, h: 150 },
+
+    // HELIPAD PERIMETER COVER
+    { x: 1910, y: 1180, w: 140, h: 24 },
+    { x: 1910, y: 1590, w: 140, h: 24 },
+    { x: 1900, y: 1290, w: 24, h: 110 },
+    { x: 2260, y: 1250, w: 24, h: 320 },
+
+    // NORTHEAST RADAR COMPOUND COVER
+    { x: 1850, y: 240, w: 160, h: 32 },
+    { x: 2080, y: 380, w: 32, h: 180 },
+    { x: 1920, y: 470, w: 120, h: 32 }
+  ]
+};
+
+// ============================================================
+// 3. PROCEDURAL WEB AUDIO SFX
+// ============================================================
+let audioCtx = null;
+let sfxEnabled = true;
+
+function playSound(type, freq = 200) {
+  if (!sfxEnabled) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    if (type === 'shoot') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq * (0.92 + Math.random() * 0.16), now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.075);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.085);
+    } else if (type === 'hit') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(920, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.04);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.05);
+    } else if (type === 'loot') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(580, now);
+      osc.frequency.setValueAtTime(860, now + 0.06);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.16);
+    } else if (type === 'reload') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(320, now);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.07);
+    }
+  } catch (_) {}
+}
+
+// ============================================================
+// 4. GEOMETRY & RAYCASTING HELPERS
+// ============================================================
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+function dist(x1, y1, x2, y2) { return Math.hypot(x2 - x1, y2 - y1); }
+
+function circleRectResolve(cx, cy, r, rect) {
+  const nearestX = clamp(cx, rect.x, rect.x + rect.w);
+  const nearestY = clamp(cy, rect.y, rect.y + rect.h);
+  const dx = cx - nearestX;
+  const dy = cy - nearestY;
+  const d2 = dx * dx + dy * dy;
+  if (d2 >= r * r) return { x: cx, y: cy, hit: false };
+  const d = Math.sqrt(d2);
+  if (d > 0.0001) {
+    const push = r - d;
+    return { x: cx + (dx / d) * push, y: cy + (dy / d) * push, hit: true };
+  }
+  // Center is inside rect: push out along smallest overlap
+  const left = cx - rect.x;
+  const right = rect.x + rect.w - cx;
+  const top = cy - rect.y;
+  const bottom = rect.y + rect.h - cy;
+  const minPen = Math.min(left, right, top, bottom);
+  if (minPen === left) return { x: rect.x - r, y: cy, hit: true };
+  if (minPen === right) return { x: rect.x + rect.w + r, y: cy, hit: true };
+  if (minPen === top) return { x: cx, y: rect.y - r, hit: true };
+  return { x: cx, y: rect.y + rect.h + r, hit: true };
+}
+
+function rayRectIntersect(ox, oy, dx, dy, maxDist, rect) {
+  let tmin = 0;
+  let tmax = maxDist;
+  if (Math.abs(dx) < 1e-8) {
+    if (ox < rect.x || ox > rect.x + rect.w) return null;
+  } else {
+    let t1 = (rect.x - ox) / dx;
+    let t2 = (rect.x + rect.w - ox) / dx;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    tmin = Math.max(tmin, t1);
+    tmax = Math.min(tmax, t2);
+    if (tmin > tmax) return null;
+  }
+  if (Math.abs(dy) < 1e-8) {
+    if (oy < rect.y || oy > rect.y + rect.h) return null;
+  } else {
+    let t1 = (rect.y - oy) / dy;
+    let t2 = (rect.y + rect.h - oy) / dy;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    tmin = Math.max(tmin, t1);
+    tmax = Math.min(tmax, t2);
+    if (tmin > tmax) return null;
+  }
+  return tmin >= 0 && tmin <= maxDist ? tmin : null;
+}
+
+function raycastWalls(ox, oy, angle, maxDist) {
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  let best = maxDist;
+  for (let i = 0; i < SPACE_CITY.walls.length; i++) {
+    const t = rayRectIntersect(ox, oy, dx, dy, best, SPACE_CITY.walls[i]);
+    if (t !== null && t < best) best = t;
+  }
+  return best;
+}
+
+function hasLineOfSight(x1, y1, x2, y2) {
+  const d = dist(x1, y1, x2, y2);
+  if (d < 1) return true;
+  const ang = Math.atan2(y2 - y1, x2 - x1);
+  return raycastWalls(x1, y1, ang, d) >= d - 2;
+}
+
+// ============================================================
+// 5. PRESET BOT SCRIPTS
+// ============================================================
+const PRESETS = {
+  raider: `// SPACE CITY TACTICAL RAIDER
+// Uses all 6 guns dynamically based on range, loots crates, heals, and extracts!
+
+function update(bot, world, dt, mem) {
+  if (!mem.targetLootGoal) {
+    mem.targetLootGoal = 12000;
+    mem.strafeDir = 1;
+    mem.strafeTimer = 0;
+    bot.log("Deployed to Space City. Goal: $" + mem.targetLootGoal);
+  }
+
+  // 1. Heal if HP is low
+  if (bot.hp < 55 && bot.medkits > 0) {
+    bot.heal();
+  }
+
+  // 2. Check for visible enemies
+  const enemy = bot.nearestEnemy(true);
+  if (enemy) {
+    // Dynamic weapon selection by engagement distance
+    if (enemy.dist > 620) {
+      bot.switchWeapon('M700');
+    } else if (enemy.dist > 440) {
+      bot.switchWeapon('PSG');
+    } else if (enemy.dist > 290) {
+      bot.switchWeapon('M7');
+    } else if (enemy.dist > 190) {
+      bot.switchWeapon('K437');
+    } else if (enemy.dist > 120) {
+      bot.switchWeapon('MK4');
+    } else {
+      bot.switchWeapon('UZI');
+    }
+
+    bot.sprint(false);
+    bot.aimAt(enemy.x, enemy.y);
+    bot.drawLine(bot.x, bot.y, enemy.x, enemy.y, '#ff4d4f');
+
+    if (bot.ammo === 0 && !bot.reloading) {
+      bot.reload();
+    } else {
+      bot.shoot();
+    }
+
+    // Tactical strafing while fighting
+    mem.strafeTimer -= dt;
+    if (mem.strafeTimer <= 0) {
+      mem.strafeDir *= -1;
+      mem.strafeTimer = 0.9 + Math.random() * 0.7;
+    }
+    const perpAngle = enemy.angle + (Math.PI / 2) * mem.strafeDir;
+    const wallDist = bot.raycast(perpAngle, 70);
+    if (wallDist < 45) mem.strafeDir *= -1;
+
+    // Keep comfortable range
+    let push = 0;
+    if (enemy.dist < 140) push = -0.6;
+    else if (enemy.dist > 480) push = 0.5;
+    bot.move(
+      Math.cos(perpAngle) + Math.cos(enemy.angle) * push,
+      Math.sin(perpAngle) + Math.sin(enemy.angle) * push
+    );
+    return;
+  }
+
+  // Reload between fights if below half mag
+  if (bot.ammo < bot.magSize * 0.5 && !bot.reloading) {
+    bot.reload();
+  }
+
+  // 3. Choose objective: Extract or Loot
+  let target = null;
+  if (bot.lootValue >= mem.targetLootGoal || world.loot.length === 0) {
+    target = world.extractZone;
+    bot.drawCircle(target.x, target.y, target.radius, '#3ddc84');
+    if (bot.distanceTo(target.x, target.y) < 35) {
+      bot.stop();
+      return;
+    }
+  } else {
+    target = bot.nearestLoot();
+    if (target) bot.drawLine(bot.x, bot.y, target.x, target.y, '#ffb020');
+  }
+
+  if (target) {
+    moveWithAvoidance(bot, target.x, target.y);
+  }
+}
+
+// Simple raycast obstacle avoidance helper
+function moveWithAvoidance(bot, tx, ty) {
+  const goalAngle = Math.atan2(ty - bot.y, tx - bot.x);
+  const clearAhead = bot.raycast(goalAngle, 90);
+  let moveAngle = goalAngle;
+
+  if (clearAhead < 75) {
+    const leftClear = bot.raycast(goalAngle - 0.75, 110);
+    const rightClear = bot.raycast(goalAngle + 0.75, 110);
+    moveAngle = leftClear > rightClear ? goalAngle - 0.9 : goalAngle + 0.9;
+  }
+  bot.aimAngle(moveAngle);
+  bot.sprint(true);
+  bot.move(Math.cos(moveAngle), Math.sin(moveAngle));
+}`,
+
+  sniper: `// SPACE CITY OVERWATCH SNIPER (M700 + PSG)
+// Engages from long distance, backs up if enemies rush, extracts after 4 kills.
+
+function update(bot, world, dt, mem) {
+  if (bot.hp < 60 && bot.medkits > 0) bot.heal();
+
+  const enemy = bot.nearestEnemy(true);
+  if (enemy) {
+    bot.sprint(false);
+    // M700 for long shots, PSG for mid-range rapid DMR, UZI for emergency CQB
+    if (enemy.dist > 420) bot.switchWeapon('M700');
+    else if (enemy.dist > 170) bot.switchWeapon('PSG');
+    else bot.switchWeapon('UZI');
+
+    bot.aimAt(enemy.x, enemy.y);
+    bot.drawLine(bot.x, bot.y, enemy.x, enemy.y, '#ff85d0');
+    bot.shoot();
+
+    // Backpedal if enemy gets closer than 340px
+    if (enemy.dist < 340) {
+      const away = enemy.angle + Math.PI;
+      bot.move(Math.cos(away), Math.sin(away));
+    } else {
+      bot.stop();
+    }
+    return;
+  }
+
+  // Roam Space City POIs until 4 kills, then extract
+  const dest = bot.kills >= 4
+    ? world.extractZone
+    : world.pois[Math.floor(world.time / 12) % world.pois.length];
+
+  const ang = Math.atan2(dest.y - bot.y, dest.x - bot.x);
+  const steer = bot.raycast(ang, 80) < 65
+    ? ang + (bot.raycast(ang + 0.8, 100) > bot.raycast(ang - 0.8, 100) ? 0.95 : -0.95)
+    : ang;
+
+  bot.drawLine(bot.x, bot.y, dest.x, dest.y, '#38bdf8');
+  bot.aimAngle(steer);
+  bot.sprint(true);
+  bot.move(Math.cos(steer), Math.sin(steer));
+}`,
+
+  rusher: `// CQB RUSHER (UZI + MK4 + K437)
+// Aggressively hunts nearest enemy on Space City!
+
+function update(bot, world, dt, mem) {
+  if (bot.hp < 50 && bot.medkits > 0) bot.heal();
+
+  const vis = bot.nearestEnemy(true);
+  const anyEnemy = bot.nearestEnemy(false);
+
+  if (vis) {
+    bot.sprint(false);
+    bot.switchWeapon(vis.dist < 170 ? 'UZI' : vis.dist < 320 ? 'MK4' : 'K437');
+    bot.aimAt(vis.x, vis.y);
+    bot.shoot();
+
+    // Circle-strafe close to target
+    const ang = vis.angle + (vis.dist > 110 ? 0.55 : 1.35);
+    bot.move(Math.cos(ang), Math.sin(ang));
+    bot.drawLine(bot.x, bot.y, vis.x, vis.y, '#a3ff5c');
+    return;
+  }
+
+  // Hunt remaining enemies or extract when map is clear
+  const target = anyEnemy || world.extractZone;
+  const ang = Math.atan2(target.y - bot.y, target.x - bot.x);
+  const clear = bot.raycast(ang, 85);
+  const steer = clear < 70
+    ? ang + (bot.raycast(ang - 0.85, 110) > bot.raycast(ang + 0.85, 110) ? -1.0 : 1.0)
+    : ang;
+
+  bot.sprint(true);
+  bot.aimAngle(steer);
+  bot.move(Math.cos(steer), Math.sin(steer));
+  bot.drawLine(bot.x, bot.y, target.x, target.y, '#ffb020');
+}`,
+
+  starter: `// STARTER TEMPLATE — Control your Delta Force operator with code!
+// Guns: 'M7', 'MK4', 'M700', 'K437', 'UZI', 'PSG'
+
+function update(bot, world, dt, mem) {
+  // Pick your favorite gun
+  bot.switchWeapon('K437');
+
+  // Look for a visible enemy
+  const enemy = bot.nearestEnemy(true);
+  if (enemy) {
+    bot.sprint(false);
+    bot.aimAt(enemy.x, enemy.y);
+    bot.shoot();
+    bot.stop();
+    return;
+  }
+
+  // Otherwise head toward Rocket Launchpad (index 0) or Helipad Extract
+  const target = world.loot.length > 0 ? bot.nearestLoot() : world.extractZone;
+  if (target) {
+    bot.aimAt(target.x, target.y);
+    bot.moveTo(target.x, target.y);
+  }
+}`
+};
+
+// ============================================================
+// 6. MAIN GAME ENGINE
+// ============================================================
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+
+class DeltaForceGame {
+  constructor() {
+    this.mode = 'code'; // 'code' | 'manual'
+    this.paused = false;
+    this.speedMult = 1;
+    this.debugDraw = true;
+    this.userFn = null;
+    this.keys = {};
+    this.mouse = { x: 0, y: 0, worldX: 0, worldY: 0, down: false };
+    this.camera = { x: 0, y: 0 };
+    this.debugShapes = [];
+    this.reset();
+  }
+
+  reset() {
+    this.time = 0;
+    this.state = 'playing'; // 'playing' | 'extracted' | 'kia'
+    this.mem = {};
+    this.debugShapes = [];
+    this.bullets = [];
+    this.particles = [];
+    this.floaters = [];
+
+    // Initialize player with all 6 weapons
+    const ammoMap = {};
+    WEAPON_ORDER.forEach(w => ammoMap[w] = WEAPONS[w].magSize);
+
+    this.player = {
+      x: SPACE_CITY.playerSpawn.x,
+      y: SPACE_CITY.playerSpawn.y,
+      r: 16,
+      angle: 0,
+      hp: 100, maxHp: 100,
+      armor: 60, maxArmor: 60,
+      weapon: 'K437',
+      ammo: ammoMap,
+      fireCd: 0,
+      reloading: false,
+      reloadTimer: 0,
+      sprinting: false,
+      medkits: 3,
+      healing: false,
+      healTimer: 0,
+      lootValue: 0,
+      kills: 0,
+      extractTimer: 0,
+      extractRequired: 6.0,
+      vx: 0, vy: 0,
+      cmdMoveX: 0, cmdMoveY: 0,
+      cmdShoot: false
+    };
+
+    this.spawnLoot();
+    this.spawnEnemies();
+    document.getElementById('raid-banner').classList.remove('show');
+    this.updateWeaponBar();
+    this.updateHud();
+  }
+
+  spawnLoot() {
+    const spots = [
+      { x: 410, y: 660, name: 'Flight Recorder', value: 4500 },
+      { x: 240, y: 510, name: 'Military GPU', value: 3800 },
+      { x: 560, y: 840, name: 'Encrypted Drive', value: 2600 },
+      { x: 1200, y: 260, name: 'Rocket Fuel Core', value: 6000 },
+      { x: 1200, y: 490, name: 'Telemetry Module', value: 4200 },
+      { x: 1060, y: 950, name: 'Launch Keycard', value: 5200 },
+      { x: 1320, y: 950, name: 'Gold Watch', value: 3100 },
+      { x: 370, y: 1340, name: 'Titanium Alloy', value: 2800 },
+      { x: 1180, y: 1470, name: 'Ballistic Plate', value: 2200 },
+      { x: 1700, y: 740, name: 'Satcom Relay', value: 3500 },
+      { x: 1990, y: 340, name: 'Radar Chipset', value: 4800 }
+    ];
+    this.loot = spots.map((s, idx) => ({
+      id: idx + 1, x: s.x, y: s.y, name: s.name, value: s.value, collected: false
+    }));
+  }
+
+  spawnEnemies() {
+    const specs = [
+      { x: 520, y: 600, role: 'Guard', weapon: 'UZI', hp: 75 },
+      { x: 340, y: 820, role: 'Trooper', weapon: 'K437', hp: 90 },
+      { x: 1050, y: 380, role: 'Rocket Guard', weapon: 'M7', hp: 105 },
+      { x: 1360, y: 380, role: 'Launch Boss', weapon: 'M7', hp: 165, boss: true },
+      { x: 1190, y: 860, role: 'Tower Guard', weapon: 'MK4', hp: 90 },
+      { x: 1300, y: 1040, role: 'Marksman', weapon: 'PSG', hp: 85 },
+      { x: 510, y: 1310, role: 'Depot Guard', weapon: 'UZI', hp: 80 },
+      { x: 1240, y: 1460, role: 'Range Sniper', weapon: 'M700', hp: 80 },
+      { x: 1640, y: 920, role: 'Bridge Patrol', weapon: 'K437', hp: 95 },
+      { x: 1980, y: 1380, role: 'Extract Guard', weapon: 'MK4', hp: 95 },
+      { x: 1960, y: 390, role: 'Radar Sniper', weapon: 'PSG', hp: 85 }
+    ];
+    this.enemies = specs.map((s, i) => ({
+      id: i + 1,
+      x: s.x, y: s.y, homeX: s.x, homeY: s.y,
+      r: s.boss ? 20 : 16,
+      angle: Math.random() * Math.PI * 2,
+      hp: s.hp, maxHp: s.hp,
+      weapon: s.weapon,
+      role: s.role,
+      boss: !!s.boss,
+      fireCd: 0.4 + Math.random() * 0.5,
+      patrolAngle: Math.random() * Math.PI * 2,
+      patrolTimer: 1 + Math.random() * 2,
+      alertTimer: 0,
+      lastSeenX: null, lastSeenY: null,
+      alive: true
+    }));
+  }
+
+  compileUserCode(code) {
+    const errBar = document.getElementById('error-bar');
+    try {
+      const factory = new Function(code + '\n; return typeof update === "function" ? update : null;');
+      const fn = factory();
+      if (!fn) throw new Error('Define `function update(bot, world, dt, mem) { ... }`');
+      this.userFn = fn;
+      errBar.textContent = '';
+      errBar.classList.remove('show');
+      appendConsole('Code compiled successfully.', 'log-ok');
+      return true;
+    } catch (e) {
+      errBar.textContent = 'Compile Error: ' + e.message;
+      errBar.classList.add('show');
+      appendConsole('Compile Error: ' + e.message, 'log-err');
+      return false;
+    }
+  }
+
+  buildBotAndWorld() {
+    const p = this.player;
+    const wpn = WEAPONS[p.weapon];
+    const game = this;
+
+    const enemiesView = this.enemies
+      .filter(e => e.alive)
+      .map(e => {
+        const d = dist(p.x, p.y, e.x, e.y);
+        const vis = d < 920 && hasLineOfSight(p.x, p.y, e.x, e.y);
+        return {
+          id: e.id, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp,
+          dist: d, angle: Math.atan2(e.y - p.y, e.x - p.x),
+          visible: vis, weapon: e.weapon, role: e.role, boss: e.boss
+        };
+      })
+      .sort((a, b) => a.dist - b.dist);
+
+    const lootView = this.loot
+      .filter(l => !l.collected)
+      .map(l => ({
+        id: l.id, x: l.x, y: l.y, value: l.value, name: l.name,
+        dist: dist(p.x, p.y, l.x, l.y)
+      }))
+      .sort((a, b) => a.dist - b.dist);
+
+    const ez = SPACE_CITY.extractZone;
+    const world = {
+      width: MAP_W, height: MAP_H, time: this.time,
+      enemies: enemiesView,
+      loot: lootView,
+      extractZone: { x: ez.x, y: ez.y, radius: ez.radius, dist: dist(p.x, p.y, ez.x, ez.y) },
+      pois: SPACE_CITY.pois,
+      walls: SPACE_CITY.walls
+    };
+
+    const bot = {
+      x: p.x, y: p.y, angle: p.angle,
+      hp: p.hp, maxHp: p.maxHp,
+      armor: p.armor, maxArmor: p.maxArmor,
+      weapon: p.weapon,
+      weapons: WEAPON_ORDER.slice(),
+      ammo: p.ammo[p.weapon],
+      magSize: wpn.magSize,
+      reloading: p.reloading,
+      healing: p.healing,
+      medkits: p.medkits,
+      lootValue: p.lootValue,
+      kills: p.kills,
+      extractProgress: p.extractTimer / p.extractRequired,
+
+      move(dx, dy) {
+        p.cmdMoveX = Number(dx) || 0;
+        p.cmdMoveY = Number(dy) || 0;
+      },
+      moveTo(tx, ty) {
+        const dx = tx - p.x;
+        const dy = ty - p.y;
+        if (Math.hypot(dx, dy) < 4) { p.cmdMoveX = 0; p.cmdMoveY = 0; }
+        else { p.cmdMoveX = dx; p.cmdMoveY = dy; }
+      },
+      stop() { p.cmdMoveX = 0; p.cmdMoveY = 0; },
+      sprint(on) { p.sprinting = !!on; },
+      aimAt(tx, ty) { p.angle = Math.atan2(ty - p.y, tx - p.x); },
+      aimAngle(rad) { if (Number.isFinite(rad)) p.angle = rad; },
+      shoot() { p.cmdShoot = true; },
+      reload() { game.startReload(); },
+      switchWeapon(name) {
+        const key = String(name).toUpperCase();
+        if (WEAPONS[key] && p.weapon !== key) {
+          p.weapon = key;
+          p.reloading = false;
+          p.reloadTimer = 0;
+          game.updateWeaponBar();
+        }
+      },
+      heal() { game.startHeal(); },
+      nearestEnemy(onlyVisible = true) {
+        if (onlyVisible) return enemiesView.find(e => e.visible) || null;
+        return enemiesView[0] || null;
+      },
+      nearestLoot() { return lootView[0] || null; },
+      hasLineOfSight(tx, ty) { return hasLineOfSight(p.x, p.y, tx, ty); },
+      raycast(angle, maxDist = 500) { return raycastWalls(p.x, p.y, angle, maxDist); },
+      distanceTo(tx, ty) { return dist(p.x, p.y, tx, ty); },
+      log(msg) { appendConsole(String(msg)); },
+      drawLine(x1, y1, x2, y2, color = '#3ddc84') {
+        if (game.debugShapes.length < 80) {
+          game.debugShapes.push({ type: 'line', x1, y1, x2, y2, color });
+        }
+      },
+      drawCircle(x, y, r, color = '#38bdf8') {
+        if (game.debugShapes.length < 80) {
+          game.debugShapes.push({ type: 'circle', x, y, r, color });
+        }
+      }
+    };
+
+    return { bot, world };
+  }
+
+  startReload() {
+    const p = this.player;
+    const wpn = WEAPONS[p.weapon];
+    if (p.reloading || p.ammo[p.weapon] >= wpn.magSize) return;
+    p.reloading = true;
+    p.reloadTimer = wpn.reloadTime;
+    playSound('reload');
+  }
+
+  startHeal() {
+    const p = this.player;
+    if (p.healing || p.medkits <= 0 || p.hp >= p.maxHp) return;
+    p.healing = true;
+    p.healTimer = 1.5;
+  }
+
+  fireWeapon(shooter, weaponKey, isPlayer) {
+    const wpn = WEAPONS[weaponKey];
+    const spread = (Math.random() - 0.5) * wpn.spread * (isPlayer ? 1 : 2.1);
+    const ang = shooter.angle + spread;
+    const bx = shooter.x + Math.cos(shooter.angle) * (shooter.r + 8);
+    const by = shooter.y + Math.sin(shooter.angle) * (shooter.r + 8);
+
+    this.bullets.push({
+      x: bx, y: by, prevX: bx, prevY: by,
+      vx: Math.cos(ang) * wpn.bulletSpeed,
+      vy: Math.sin(ang) * wpn.bulletSpeed,
+      damage: isPlayer ? wpn.damage : wpn.damage * 0.42,
+      traveled: 0, maxRange: wpn.range,
+      color: isPlayer ? wpn.color : '#ff7b54',
+      fromPlayer: isPlayer
+    });
+
+    // Muzzle flash particle
+    this.particles.push({
+      x: bx, y: by, vx: Math.cos(ang) * 40, vy: Math.sin(ang) * 40,
+      life: 0.06, maxLife: 0.06, size: 6, color: '#fff3a1'
+    });
+
+    playSound('shoot', wpn.soundFreq);
+  }
+
+  step(dt) {
+    if (this.paused || this.state !== 'playing') return;
+    this.time += dt;
+    const p = this.player;
+    p.cmdMoveX = 0; p.cmdMoveY = 0; p.cmdShoot = false;
+    this.debugShapes = [];
+
+    // 1. Gather controls (Code Bot OR Manual)
+    if (this.mode === 'code') {
+      if (this.userFn) {
+        const { bot, world } = this.buildBotAndWorld();
+        window.bot = bot;
+        try {
+          this.userFn(bot, world, dt, this.mem);
+        } catch (e) {
+          const errBar = document.getElementById('error-bar');
+          errBar.textContent = 'Runtime Error: ' + e.message;
+          errBar.classList.add('show');
+        }
+      }
+    } else {
+      if (this.keys['KeyW']) p.cmdMoveY -= 1;
+      if (this.keys['KeyS']) p.cmdMoveY += 1;
+      if (this.keys['KeyA']) p.cmdMoveX -= 1;
+      if (this.keys['KeyD']) p.cmdMoveX += 1;
+      p.sprinting = !!this.keys['ShiftLeft'] || !!this.keys['ShiftRight'];
+      p.angle = Math.atan2(this.mouse.worldY - p.y, this.mouse.worldX - p.x);
+      if (this.mouse.down) p.cmdShoot = true;
+    }
+
+    // 2. Player movement & collision
+    const wpn = WEAPONS[p.weapon];
+    const baseSpeed = 205 * wpn.moveMult * (p.sprinting ? 1.35 : 1) * (p.healing ? 0.55 : 1);
+    const mag = Math.hypot(p.cmdMoveX, p.cmdMoveY);
+    if (mag > 0.001) {
+      p.vx = (p.cmdMoveX / mag) * baseSpeed;
+      p.vy = (p.cmdMoveY / mag) * baseSpeed;
+    } else {
+      p.vx = 0; p.vy = 0;
+    }
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    for (let i = 0; i < SPACE_CITY.walls.length; i++) {
+      const res = circleRectResolve(p.x, p.y, p.r, SPACE_CITY.walls[i]);
+      p.x = res.x; p.y = res.y;
+    }
+
+    // 3. Reloading, Healing, Shooting
+    if (p.fireCd > 0) p.fireCd -= dt;
+    if (p.reloading) {
+      p.reloadTimer -= dt;
+      if (p.reloadTimer <= 0) {
+        p.reloading = false;
+        p.ammo[p.weapon] = wpn.magSize;
+      }
+    }
+    if (p.healing) {
+      p.healTimer -= dt;
+      if (p.healTimer <= 0) {
+        p.healing = false;
+        p.medkits--;
+        p.hp = Math.min(p.maxHp, p.hp + 45);
+        this.floaters.push({ x: p.x, y: p.y - 20, text: '+45 HP', color: '#3ddc84', life: 0.9 });
+      }
+    }
+    if (p.cmdShoot && !p.sprinting && !p.reloading && !p.healing && p.fireCd <= 0) {
+      if (p.ammo[p.weapon] > 0) {
+        p.ammo[p.weapon]--;
+        p.fireCd = 60 / wpn.rpm;
+        this.fireWeapon(p, p.weapon, true);
+        if (p.ammo[p.weapon] === 0) this.startReload();
+      } else {
+        this.startReload();
+      }
+    }
+
+    // 4. Loot pickup
+    for (const item of this.loot) {
+      if (!item.collected && dist(p.x, p.y, item.x, item.y) < p.r + 18) {
+        item.collected = true;
+        p.lootValue += item.value;
+        playSound('loot');
+        this.floaters.push({
+          x: item.x, y: item.y - 12,
+          text: `+$${item.value} ${item.name}`, color: '#ffb020', life: 1.3
+        });
+      }
+    }
+
+    // 5. Extraction zone check
+    const ez = SPACE_CITY.extractZone;
+    if (dist(p.x, p.y, ez.x, ez.y) <= ez.radius) {
+      p.extractTimer += dt;
+      if (p.extractTimer >= p.extractRequired) {
+        this.endRaid('extracted');
+        return;
+      }
+    } else {
+      p.extractTimer = Math.max(0, p.extractTimer - dt * 1.5);
+    }
+
+    // 6. Enemy AI update
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (e.fireCd > 0) e.fireCd -= dt;
+      const d = dist(e.x, e.y, p.x, p.y);
+      const seesPlayer = d < 620 && hasLineOfSight(e.x, e.y, p.x, p.y);
+
+      if (seesPlayer) {
+        e.alertTimer = 4.0;
+        e.lastSeenX = p.x; e.lastSeenY = p.y;
+        const targetAngle = Math.atan2(p.y - e.y, p.x - e.x);
+        e.angle = targetAngle;
+
+        // Maintain tactical distance
+        const eSpeed = e.boss ? 110 : 125;
+        let moveDir = 0;
+        if (d > 340) moveDir = 1;
+        else if (d < 150) moveDir = -0.8;
+        e.x += Math.cos(targetAngle) * eSpeed * moveDir * dt;
+        e.y += Math.sin(targetAngle) * eSpeed * moveDir * dt;
+
+        if (e.fireCd <= 0 && d < WEAPONS[e.weapon].range * 0.9) {
+          const eWpn = WEAPONS[e.weapon];
+          e.fireCd = (60 / eWpn.rpm) * (e.boss ? 1.55 : 2.1);
+          this.fireWeapon(e, e.weapon, false);
+        }
+      } else if (e.alertTimer > 0 && e.lastSeenX !== null) {
+        e.alertTimer -= dt;
+        const ang = Math.atan2(e.lastSeenY - e.y, e.lastSeenX - e.x);
+        e.angle = ang;
+        e.x += Math.cos(ang) * 105 * dt;
+        e.y += Math.sin(ang) * 105 * dt;
+      } else {
+        // Gentle patrol around home
+        e.patrolTimer -= dt;
+        if (e.patrolTimer <= 0) {
+          e.patrolTimer = 1.6 + Math.random() * 2.2;
+          const distHome = dist(e.x, e.y, e.homeX, e.homeY);
+          e.patrolAngle = distHome > 140
+            ? Math.atan2(e.homeY - e.y, e.homeX - e.x)
+            : Math.random() * Math.PI * 2;
+        }
+        e.angle = e.patrolAngle;
+        e.x += Math.cos(e.patrolAngle) * 58 * dt;
+        e.y += Math.sin(e.patrolAngle) * 58 * dt;
+      }
+
+      for (let i = 0; i < SPACE_CITY.walls.length; i++) {
+        const res = circleRectResolve(e.x, e.y, e.r, SPACE_CITY.walls[i]);
+        e.x = res.x; e.y = res.y;
+      }
+    }
+
+    // 7. Bullets update
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.prevX = b.x; b.prevY = b.y;
+      const stepX = b.vx * dt;
+      const stepY = b.vy * dt;
+      b.x += stepX; b.y += stepY;
+      b.traveled += Math.hypot(stepX, stepY);
+
+      if (b.traveled >= b.maxRange) {
+        this.bullets.splice(i, 1);
+        continue;
+      }
+
+      // Wall hit
+      let hitWall = false;
+      for (let w = 0; w < SPACE_CITY.walls.length; w++) {
+        const rect = SPACE_CITY.walls[w];
+        if (b.x >= rect.x && b.x <= rect.x + rect.w && b.y >= rect.y && b.y <= rect.y + rect.h) {
+          hitWall = true;
+          break;
+        }
+      }
+      if (hitWall) {
+        this.spawnImpact(b.x, b.y, '#cbd5e1');
+        this.bullets.splice(i, 1);
+        continue;
+      }
+
+      // Entity hit
+      if (b.fromPlayer) {
+        let hit = false;
+        for (const e of this.enemies) {
+          if (!e.alive) continue;
+          if (dist(b.x, b.y, e.x, e.y) <= e.r + 4) {
+            e.hp -= b.damage;
+            e.alertTimer = 6;
+            e.lastSeenX = p.x; e.lastSeenY = p.y;
+            playSound('hit');
+            this.spawnImpact(b.x, b.y, '#ff4d4f');
+            this.floaters.push({ x: e.x, y: e.y - 18, text: '-' + Math.round(b.damage), color: '#ff7875', life: 0.55 });
+            if (e.hp <= 0) {
+              e.alive = false;
+              p.kills++;
+              p.lootValue += e.boss ? 4000 : 1200;
+              this.floaters.push({
+                x: e.x, y: e.y - 30,
+                text: e.boss ? 'BOSS ELIMINATED +$4000' : 'ELIMINATED +$1200',
+                color: '#3ddc84', life: 1.2
+              });
+            }
+            hit = true;
+            break;
+          }
+        }
+        if (hit) { this.bullets.splice(i, 1); continue; }
+      } else {
+        if (dist(b.x, b.y, p.x, p.y) <= p.r + 3) {
+          let dmg = b.damage;
+          if (p.armor > 0) {
+            const absorb = Math.min(p.armor, dmg * 0.55);
+            p.armor -= absorb;
+            dmg -= absorb;
+          }
+          p.hp -= dmg;
+          this.spawnImpact(b.x, b.y, '#ff4d4f');
+          this.bullets.splice(i, 1);
+          if (p.hp <= 0) {
+            p.hp = 0;
+            this.endRaid('kia');
+            return;
+          }
+        }
+      }
+    }
+
+    // 8. Particles & Floating text
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i];
+      pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.floaters.length - 1; i >= 0; i--) {
+      const fl = this.floaters[i];
+      fl.y -= 28 * dt;
+      fl.life -= dt;
+      if (fl.life <= 0) this.floaters.splice(i, 1);
+    }
+
+    this.updateHud();
+  }
+
+  spawnImpact(x, y, color) {
+    for (let k = 0; k < 4; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 90;
+      this.particles.push({
+        x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        life: 0.16, maxLife: 0.16, size: 3, color
+      });
+    }
+  }
+
+  endRaid(result) {
+    this.state = result;
+    const p = this.player;
+    const banner = document.getElementById('raid-banner');
+    const title = document.getElementById('raid-title');
+    const stats = document.getElementById('raid-stats');
+    title.textContent = result === 'extracted' ? 'EXTRACTION SUCCESSFUL' : 'OPERATOR KIA';
+    title.style.color = result === 'extracted' ? 'var(--accent)' : 'var(--danger)';
+    stats.innerHTML =
+      `MAP: SPACE CITY · TIME: ${this.time.toFixed(1)}s<br>` +
+      `LOOT EXTRACTED: <b>$${p.lootValue.toLocaleString()}</b> · ELIMINATIONS: <b>${p.kills}</b><br>` +
+      `ACTIVE WEAPON: <b>${p.weapon}</b>`;
+    banner.classList.add('show');
+    this.updateHud();
+  }
+
+  updateHud() {
+    const p = this.player;
+    const wpn = WEAPONS[p.weapon];
+    document.getElementById('hp-fill').style.width = `${(p.hp / p.maxHp) * 100}%`;
+    document.getElementById('hp-txt').textContent = Math.ceil(p.hp);
+    document.getElementById('armor-fill').style.width = `${(p.armor / p.maxArmor) * 100}%`;
+    document.getElementById('armor-txt').textContent = Math.ceil(p.armor);
+    document.getElementById('loot-txt').textContent = '$' + p.lootValue.toLocaleString();
+    document.getElementById('kills-txt').textContent = p.kills;
+    document.getElementById('med-txt').textContent = p.medkits;
+
+    const exPill = document.getElementById('extract-pill');
+    if (p.extractTimer > 0.05) {
+      exPill.style.display = 'flex';
+      document.getElementById('extract-txt').textContent =
+        Math.min(100, Math.round((p.extractTimer / p.extractRequired) * 100)) + '%';
+    } else {
+      exPill.style.display = 'none';
+    }
+
+    document.getElementById('ammo-big').textContent = p.reloading
+      ? 'RELOADING...'
+      : `${p.ammo[p.weapon]} / ${wpn.magSize}`;
+    document.getElementById('ammo-sub').textContent =
+      `${wpn.name} · ${wpn.label.toUpperCase()}` + (p.healing ? ' · HEALING' : '');
+
+    // Update active slot ammo
+    WEAPON_ORDER.forEach(w => {
+      const el = document.getElementById('wpn-ammo-' + w);
+      if (el) el.textContent = `${p.ammo[w]}/${WEAPONS[w].magSize}`;
+    });
+  }
+
+  updateWeaponBar() {
+    const bar = document.getElementById('weapon-bar');
+    bar.innerHTML = '';
+    WEAPON_ORDER.forEach((w, idx) => {
+      const info = WEAPONS[w];
+      const div = document.createElement('div');
+      div.className = 'wpn-slot' + (this.player.weapon === w ? ' active' : '');
+      div.innerHTML =
+        `<div class="wpn-key">[${idx + 1}]</div>` +
+        `<div class="wpn-name">${info.name}</div>` +
+        `<div class="wpn-type">${info.label}</div>` +
+        `<div class="wpn-ammo" id="wpn-ammo-${w}">${this.player.ammo[w]}/${info.magSize}</div>`;
+      div.onclick = () => {
+        this.player.weapon = w;
+        this.player.reloading = false;
+        this.updateWeaponBar();
+      };
+      bar.appendChild(div);
+    });
+  }
+
+  render() {
+    const W = canvas.width;
+    const H = canvas.height;
+    const p = this.player;
+
+    // Smooth camera
+    const targetCamX = clamp(p.x - W / 2, 0, Math.max(0, MAP_W - W));
+    const targetCamY = clamp(p.y - H / 2, 0, Math.max(0, MAP_H - H));
+    this.camera.x += (targetCamX - this.camera.x) * 0.16;
+    this.camera.y += (targetCamY - this.camera.y) * 0.16;
+    this.mouse.worldX = this.mouse.x + this.camera.x;
+    this.mouse.worldY = this.mouse.y + this.camera.y;
+
+    ctx.fillStyle = '#11161c';
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+    ctx.translate(-this.camera.x, -this.camera.y);
+
+    // Tactical grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+    ctx.lineWidth = 1;
+    const startX = Math.floor(this.camera.x / 80) * 80;
+    const startY = Math.floor(this.camera.y / 80) * 80;
+    ctx.beginPath();
+    for (let x = startX; x < this.camera.x + W + 80; x += 80) {
+      ctx.moveTo(x, this.camera.y); ctx.lineTo(x, this.camera.y + H);
+    }
+    for (let y = startY; y < this.camera.y + H + 80; y += 80) {
+      ctx.moveTo(this.camera.x, y); ctx.lineTo(this.camera.x + W, y);
+    }
+    ctx.stroke();
+
+    // Space City Zones
+    for (const z of SPACE_CITY.zones) {
+      ctx.fillStyle = z.color;
+      ctx.fillRect(z.x, z.y, z.w, z.h);
+      ctx.strokeStyle = z.accent;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(z.x, z.y, z.w, z.h);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(z.name, z.x + 14, z.y + 28);
+    }
+
+    // Rocket Launchpad floor markings
+    ctx.strokeStyle = 'rgba(255, 176, 32, 0.25)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(1200, 380, 145, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Helipad Extraction Zone
+    const ez = SPACE_CITY.extractZone;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 4);
+    ctx.fillStyle = `rgba(61, 220, 132, ${0.12 + pulse * 0.08})`;
+    ctx.beginPath(); ctx.arc(ez.x, ez.y, ez.radius, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#3ddc84';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(ez.x, ez.y, ez.radius, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(61, 220, 132, 0.55)';
+    ctx.font = 'bold 54px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('H', ez.x, ez.y + 18);
+    ctx.font = 'bold 12px monospace';
+    ctx.fillText('EXTRACT ZONE', ez.x, ez.y + 42);
+    ctx.textAlign = 'left';
+
+    // Loot crates
+    for (const l of this.loot) {
+      if (l.collected) continue;
+      ctx.fillStyle = '#ffb020';
+      ctx.fillRect(l.x - 9, l.y - 9, 18, 18);
+      ctx.strokeStyle = '#fff2c2';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(l.x - 9, l.y - 9, 18, 18);
+      ctx.fillStyle = '#ffd580';
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`$${l.value}`, l.x, l.y - 13);
+      ctx.textAlign = 'left';
+    }
+
+    // Walls & Obstacles
+    for (const w of SPACE_CITY.walls) {
+      if (w.kind === 'rocket') {
+        ctx.fillStyle = '#2d3947';
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+        ctx.strokeStyle = '#ffb020';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+        ctx.fillStyle = '#d8e2ec';
+        ctx.beginPath();
+        ctx.arc(w.x + w.w / 2, w.y + w.h / 2, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ff4d4f';
+        ctx.beginPath();
+        ctx.arc(w.x + w.w / 2, w.y + w.h / 2, 14, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (w.kind === 'tank') {
+        ctx.fillStyle = '#334150';
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(w.x + w.w / 2, w.y + w.h / 2, w.w * 0.42, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#26313d';
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+        ctx.strokeStyle = '#425569';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+      }
+    }
+
+    // Debug shapes drawn by user bot script
+    if (this.debugDraw) {
+      for (const s of this.debugShapes) {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 1.5;
+        if (s.type === 'line') {
+          ctx.beginPath(); ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); ctx.stroke();
+        } else if (s.type === 'circle') {
+          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+    }
+
+    // Enemies
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      this.drawUnit(e, e.boss ? '#ff2a5f' : '#e05252', WEAPONS[e.weapon]);
+      // HP bar
+      const bw = 34;
+      ctx.fillStyle = '#111';
+      ctx.fillRect(e.x - bw / 2, e.y - e.r - 12, bw, 5);
+      ctx.fillStyle = e.boss ? '#ff2a5f' : '#ff5555';
+      ctx.fillRect(e.x - bw / 2, e.y - e.r - 12, bw * (e.hp / e.maxHp), 5);
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '10px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${e.role} [${e.weapon}]`, e.x, e.y - e.r - 16);
+      ctx.textAlign = 'left';
+    }
+
+    // Player Operator
+    this.drawUnit(p, '#3ddc84', WEAPONS[p.weapon]);
+
+    // Aim laser line
+    const laserLen = Math.min(260, raycastWalls(p.x, p.y, p.angle, 260));
+    ctx.strokeStyle = 'rgba(61, 220, 132, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x + Math.cos(p.angle) * laserLen, p.y + Math.sin(p.angle) * laserLen);
+    ctx.stroke();
+
+    // Bullets
+    for (const b of this.bullets) {
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(b.prevX, b.prevY);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    // Particles
+    for (const pt of this.particles) {
+      ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating combat text
+    ctx.font = 'bold 12px monospace';
+    ctx.textAlign = 'center';
+    for (const fl of this.floaters) {
+      ctx.globalAlpha = clamp(fl.life, 0, 1);
+      ctx.fillStyle = fl.color;
+      ctx.fillText(fl.text, fl.x, fl.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+
+    ctx.restore();
+
+    // Minimap (top-right corner)
+    this.drawMinimap(W);
+  }
+
+  drawUnit(u, color, wpn) {
+    ctx.save();
+    ctx.translate(u.x, u.y);
+    ctx.rotate(u.angle);
+
+    // Body
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(0, 0, u.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#0a0e12';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Helmet visor
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(4, -7, 8, 14);
+
+    // Gun barrel
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(6, 3, wpn.barrelLen, 5);
+    ctx.fillStyle = wpn.color;
+    ctx.fillRect(6 + wpn.barrelLen - 5, 3, 5, 5);
+
+    ctx.restore();
+  }
+
+  drawMinimap(canvasW) {
+    const mw = 166;
+    const mh = Math.round(mw * (MAP_H / MAP_W));
+    const mx = canvasW - mw - 12;
+    const my = 12;
+    const sx = mw / MAP_W;
+    const sy = mh / MAP_H;
+
+    ctx.fillStyle = 'rgba(10, 15, 20, 0.86)';
+    ctx.fillRect(mx, my, mw, mh);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(mx, my, mw, mh);
+
+    // Walls
+    ctx.fillStyle = '#475569';
+    for (const w of SPACE_CITY.walls) {
+      ctx.fillRect(mx + w.x * sx, my + w.y * sy, Math.max(1, w.w * sx), Math.max(1, w.h * sy));
+    }
+    // Extract
+    const ez = SPACE_CITY.extractZone;
+    ctx.fillStyle = 'rgba(61, 220, 132, 0.5)';
+    ctx.beginPath();
+    ctx.arc(mx + ez.x * sx, my + ez.y * sy, ez.radius * sx, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Loot
+    ctx.fillStyle = '#ffb020';
+    for (const l of this.loot) {
+      if (!l.collected) ctx.fillRect(mx + l.x * sx - 1.5, my + l.y * sy - 1.5, 3, 3);
+    }
+    // Enemies
+    ctx.fillStyle = '#ff4d4f';
+    for (const e of this.enemies) {
+      if (e.alive) ctx.fillRect(mx + e.x * sx - 2, my + e.y * sy - 2, 4, 4);
+    }
+    // Player
+    ctx.fillStyle = '#3ddc84';
+    ctx.beginPath();
+    ctx.arc(mx + this.player.x * sx, my + this.player.y * sy, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ============================================================
+// 7. UI WIRING & MAIN LOOP
+// ============================================================
+const consoleEl = document.getElementById('console-log');
+let lastLogMsg = '';
+let lastLogTime = 0;
+
+function appendConsole(msg, cls = '') {
+  const now = performance.now();
+  // Prevent identical per-frame log spam
+  if (msg === lastLogMsg && now - lastLogTime < 450) return;
+  lastLogMsg = msg;
+  lastLogTime = now;
+
+  const line = document.createElement('div');
+  line.className = 'log-line ' + cls;
+  const ts = game ? game.time.toFixed(1) + 's' : '0.0s';
+  line.textContent = `[${ts}] ${msg}`;
+  consoleEl.appendChild(line);
+  while (consoleEl.children.length > 80) consoleEl.removeChild(consoleEl.firstChild);
+  consoleEl.scrollTop = consoleEl.scrollHeight;
+}
+
+function clearConsole() { consoleEl.innerHTML = ''; }
+
+// Populate weapon table
+(function fillGunTable() {
+  const tbody = document.querySelector('#gun-stats-table tbody');
+  WEAPON_ORDER.forEach(k => {
+    const g = WEAPONS[k];
+    const tr = document.createElement('tr');
+    tr.innerHTML =
+      `<td style="color:${g.color};font-weight:700">${g.name}</td>` +
+      `<td>${g.label}</td><td>${g.damage}</td><td>${g.rpm}</td><td>${g.magSize}</td><td>${g.range}</td>`;
+    tbody.appendChild(tr);
+  });
+})();
+
+const game = new DeltaForceGame();
+window.game = game;
+
+// Resize canvas cleanly
+function resizeCanvas() {
+  const pane = document.getElementById('game-pane');
+  canvas.width = pane.clientWidth;
+  canvas.height = pane.clientHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// Editor & Presets
+const editor = document.getElementById('code-editor');
+const presetSelect = document.getElementById('preset-select');
+editor.value = PRESETS.raider;
+game.compileUserCode(editor.value);
+
+presetSelect.addEventListener('change', () => {
+  editor.value = PRESETS[presetSelect.value];
+  game.compileUserCode(editor.value);
+});
+
+document.getElementById('btn-run').addEventListener('click', () => {
+  game.compileUserCode(editor.value);
+  if (game.mode !== 'code') toggleMode();
+});
+
+// Support Tab indentation & Ctrl+Enter run in textarea
+editor.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const s = editor.selectionStart, end = editor.selectionEnd;
+    editor.value = editor.value.substring(0, s) + '  ' + editor.value.substring(end);
+    editor.selectionStart = editor.selectionEnd = s + 2;
+  } else if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    game.compileUserCode(editor.value);
+  }
+});
+
+// Mode toggle
+function toggleMode() {
+  game.mode = game.mode === 'code' ? 'manual' : 'code';
+  const btn = document.getElementById('btn-mode');
+  const badge = document.getElementById('mode-badge');
+  if (game.mode === 'code') {
+    btn.textContent = 'Mode: Code';
+    badge.textContent = 'CODE BOT';
+    badge.className = 'badge-mode badge-code';
+  } else {
+    btn.textContent = 'Mode: Manual';
+    badge.textContent = 'MANUAL WASD';
+    badge.className = 'badge-mode badge-manual';
+  }
+}
+document.getElementById('btn-mode').addEventListener('click', toggleMode);
+
+document.getElementById('btn-mute').addEventListener('click', (e) => {
+  sfxEnabled = !sfxEnabled;
+  e.target.textContent = sfxEnabled ? 'SFX: ON' : 'SFX: OFF';
+});
+
+document.getElementById('btn-pause').addEventListener('click', (e) => {
+  game.paused = !game.paused;
+  e.target.textContent = game.paused ? '▶ Resume' : '⏸ Pause';
+});
+
+document.getElementById('btn-speed').addEventListener('click', (e) => {
+  game.speedMult = game.speedMult === 1 ? 2 : 1;
+  e.target.textContent = `Speed: ${game.speedMult}x`;
+});
+
+document.getElementById('btn-debug').addEventListener('click', (e) => {
+  game.debugDraw = !game.debugDraw;
+  e.target.textContent = game.debugDraw ? 'Debug Draw: ON' : 'Debug Draw: OFF';
+});
+
+document.getElementById('btn-reset').addEventListener('click', () => {
+  game.reset();
+  appendConsole('Redeployed to Space City.', 'log-ok');
+});
+
+// Tabs
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.tab-body').forEach(b => b.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+  });
+});
+
+// Keyboard & Mouse for Manual Mode
+window.addEventListener('keydown', (e) => {
+  if (document.activeElement === editor) return;
+  game.keys[e.code] = true;
+  if (e.code === 'KeyR') game.startReload();
+  if (e.code === 'KeyH') game.startHeal();
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= 6) {
+    game.player.weapon = WEAPON_ORDER[num - 1];
+    game.player.reloading = false;
+    game.updateWeaponBar();
+  }
+});
+window.addEventListener('keyup', (e) => { game.keys[e.code] = false; });
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  game.mouse.x = e.clientX - rect.left;
+  game.mouse.y = e.clientY - rect.top;
+});
+canvas.addEventListener('mousedown', () => { game.mouse.down = true; });
+window.addEventListener('mouseup', () => { game.mouse.down = false; });
+
+// Main RAF Loop
+let lastTs = performance.now();
+function loop(ts) {
+  const rawDt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  const subSteps = game.speedMult;
+  for (let i = 0; i < subSteps; i++) {
+    game.step(rawDt);
+  }
+  game.render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
